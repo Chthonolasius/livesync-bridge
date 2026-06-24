@@ -41,8 +41,15 @@ spec:
               mountPath: /app/data
         # ----- git-sync : pousse le work-tree vers GitHub (auth GitHub App) -----
         - name: git-sync
-          image: alpine/git:latest
-          command: ["sh", "/scripts/git-sync.sh"]
+          # alpine/git:latest n'embarque pas openssl/curl de façon garantie (image slim,
+          # sans apk) et le tag latest dérive -> on part d'alpine épinglé et on installe
+          # git/openssl/curl (requis par git-sync.sh : JWT RS256 + appel API GitHub).
+          image: alpine:3.21
+          command: ["sh", "-c"]
+          args:
+            - |
+              apk add --no-cache git openssl curl ca-certificates >/dev/null
+              exec sh /scripts/git-sync.sh
           env:
             - name: WORK_TREE
               value: /work/vault/
