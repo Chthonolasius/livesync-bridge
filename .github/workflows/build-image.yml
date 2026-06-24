@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
+    paths-ignore:
+      # le déploiement k8s n'affecte pas l'image du bridge -> pas de rebuild
+      - "deploy/**"
+      - "**.md"
   workflow_dispatch:
 
 permissions:

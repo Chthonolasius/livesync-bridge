@@ -1,0 +1,19 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: obsidian-sync
+
+resources:
+  - deployment.yaml
+
+# Le script du sidecar git-sync est généré en ConfigMap depuis git-sync.sh
+# (source unique de vérité). Nom figé (pas de suffixe de hash) pour rester aligné
+# sur l'existant : un changement de script nécessite donc un
+#   kubectl -n obsidian-sync rollout restart deploy/vault-sync
+configMapGenerator:
+  - name: vault-sync-gitscript
+    files:
+      - git-sync.sh
+
+generatorOptions:
+  disableNameSuffixHash: true

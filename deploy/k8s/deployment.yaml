@@ -1,0 +1,88 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vault-sync
+  namespace: obsidian-sync
+  labels:
+    app: vault-sync
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: vault-sync
+  template:
+    metadata:
+      labels:
+        app: vault-sync
+    spec:
+      containers:
+        # ----- bridge : LiveSync <-> CouchDB, matérialise le vault dans /app/data -----
+        - name: bridge
+          image: ghcr.io/chthonolasius/livesync-bridge:sha-4921691
+          env:
+            - name: COUCH_URL
+              valueFrom:
+                secretKeyRef:
+                  name: couch-exporter-secret
+                  key: COUCH_URL
+            - name: DB_NAME
+              value: obsidiannotes
+            - name: STORAGE_DIR
+              value: data/vault/
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          volumeMounts:
+            - name: storage
+              mountPath: /app/data
+        # ----- git-sync : pousse le work-tree vers GitHub (auth GitHub App) -----
+        - name: git-sync
+          image: alpine/git:latest
+          command: ["sh", "/scripts/git-sync.sh"]
+          env:
+            - name: WORK_TREE
+              value: /work/vault/
+            - name: GIT_META
+              value: /meta/
+            - name: REPO_URL
+              value: https://github.com/Chthonolasius/obsidian-sync-repo.git
+            - name: BRANCH
+              value: main
+            - name: LOOP
+              value: "1"
+            - name: INTERVAL
+              value: "300"
+            - name: GIT_NAME
+              value: Obsidian Bridge Bot
+            - name: GIT_EMAIL
+              value: bridge@bot
+            # v2 : plus de GIT_TOKEN (PAT). Auth via GitHub App, clé montée sur /etc/gh-app.
+          volumeMounts:
+            - name: storage
+              mountPath: /work
+            - name: meta
+              mountPath: /meta
+            - name: scripts
+              mountPath: /scripts
+            - name: gh-app
+              mountPath: /etc/gh-app
+              readOnly: true
+      volumes:
+        # storage/meta éphémères : le bridge re-matérialise le vault depuis CouchDB,
+        # le .git est re-bootstrappé à chaque démarrage (cf. logique FRESH du script).
+        - name: storage
+          emptyDir: {}
+        - name: meta
+          emptyDir: {}
+        - name: scripts
+          configMap:
+            name: vault-sync-gitscript
+            defaultMode: 0644
+        - name: gh-app
+          secret:
+            secretName: vault-sync-app-secret
+            defaultMode: 0440
